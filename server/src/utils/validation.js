@@ -18,6 +18,9 @@ export const normalizeText = (value = "") =>
 export const locationTokens = (value = "") =>
   normalizeText(value).filter((token) => token.length > 2);
 
+export const escapeRegex = (value = "") =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export const isFutureDate = (value) => {
   const candidate = new Date(value);
   const today = new Date();

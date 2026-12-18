@@ -6,7 +6,7 @@ import {
   ITEM_CATEGORIES,
   ITEM_STATUSES,
 } from "../utils/constants.js";
-import { assert, isFutureDate } from "../utils/validation.js";
+import { assert, escapeRegex, isFutureDate } from "../utils/validation.js";
 import { uploadImageBuffer } from "../services/uploadService.js";
 import {
   getPossibleMatches,
@@ -100,27 +100,42 @@ export const getItems = asyncHandler(async (req, res) => {
   const query = {};
 
   if (search.trim()) {
+    const safeSearch = escapeRegex(search.trim());
     query.$or = [
-      { title: { $regex: search.trim(), $options: "i" } },
-      { description: { $regex: search.trim(), $options: "i" } },
+      { title: { $regex: safeSearch, $options: "i" } },
+      { description: { $regex: safeSearch, $options: "i" } },
     ];
   }
 
   if (category) query.category = category;
   if (status) query.status = status;
   if (reportType) query.reportType = reportType;
-  if (location) query.location = { $regex: location, $options: "i" };
+  if (location) {
+    query.location = { $regex: escapeRegex(location), $options: "i" };
+  }
 
   if (dateFrom || dateTo) {
     query.date = {};
-    if (dateFrom) query.date.$gte = new Date(dateFrom);
-    if (dateTo) query.date.$lte = new Date(dateTo);
+    if (dateFrom) {
+      const startDate = new Date(dateFrom);
+      assert(!Number.isNaN(startDate.getTime()), "Invalid start date");
+      query.date.$gte = startDate;
+    }
+    if (dateTo) {
+      const endDate = new Date(dateTo);
+      assert(!Number.isNaN(endDate.getTime()), "Invalid end date");
+      query.date.$lte = endDate;
+    }
+    assert(
+      !query.date.$gte || !query.date.$lte || query.date.$gte <= query.date.$lte,
+      "Start date must be before end date",
+    );
   }
 
   const sortOption = sort === "oldest" ? { createdAt: 1 } : { createdAt: -1 };
 
   const items = await Item.find(query)
-    .populate("user", "name rollNumber role")
+    .populate("user", "name role")
     .sort(sortOption)
     .lean();
 
@@ -135,7 +150,7 @@ export const getItems = asyncHandler(async (req, res) => {
 
 export const getItemById = asyncHandler(async (req, res) => {
   const item = await Item.findById(req.params.id)
-    .populate("user", "name rollNumber role")
+    .populate("user", "name role")
     .lean();
   assert(item, "Item not found", 404);
 
@@ -185,6 +200,16 @@ export const updateItemStatus = asyncHandler(async (req, res) => {
   const canManage =
     String(item.user) === String(req.user._id) || req.user.role === "admin";
   assert(canManage, "Not authorized to update this item", 403);
+  assert(
+    req.user.role === "admin" || !["claimed", "verified"].includes(status),
+    "Only admins or the claim workflow can set claimed or verified status",
+    403,
+  );
+  assert(
+    req.user.role === "admin" || status === item.reportType,
+    "Students cannot change an item's lost/found report type",
+    403,
+  );
 
   item.status = status;
   await item.save();
@@ -206,6 +231,7 @@ export const deleteItem = asyncHandler(async (req, res) => {
     String(item.user) === String(req.user._id) || req.user.role === "admin";
   assert(canDelete, "Not authorized to delete this item", 403);
 
+  await Claim.deleteMany({ item: item._id });
   await Item.findByIdAndDelete(req.params.id);
 
   await logActivity({

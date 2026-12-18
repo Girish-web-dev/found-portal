@@ -85,6 +85,7 @@ export const reviewClaim = asyncHandler(async (req, res) => {
     .populate("item")
     .populate("claimant", "name rollNumber");
   assert(claim, "Claim not found", 404);
+  assert(claim.item, "The item for this claim no longer exists", 404);
 
   const canReview =
     String(claim.item.user) === String(req.user._id) || req.user.role === "admin";
@@ -99,6 +100,33 @@ export const reviewClaim = asyncHandler(async (req, res) => {
   if (status === "approved") {
     claim.item.status = "claimed";
     await claim.item.save();
+
+    const competingClaims = await Claim.find({
+      item: claim.item._id,
+      _id: { $ne: claim._id },
+      status: "pending",
+    }).select("claimant");
+
+    await Claim.updateMany(
+      { item: claim.item._id, _id: { $ne: claim._id }, status: "pending" },
+      {
+        status: "rejected",
+        reviewedBy: req.user._id,
+        reviewedAt: new Date(),
+      },
+    );
+
+    await Promise.all(
+      competingClaims.map((otherClaim) =>
+        createNotification({
+          user: otherClaim.claimant,
+          title: "Claim rejected",
+          message: `Another ownership request was approved for "${claim.item.title}".`,
+          type: "claim",
+          link: "/dashboard",
+        }),
+      ),
+    );
   }
 
   await createNotification({

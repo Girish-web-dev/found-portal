@@ -1,116 +1,145 @@
 # Campus Lost & Found Portal
 
-A production-ready full-stack web application for campus lost-and-found workflows with secure roll-number authentication, smart matching, claims, notifications, and an admin dashboard.
-
-## Stack
-
-- Frontend: React + Vite + React Router + Axios
-- Backend: Node.js + Express + MongoDB + Mongoose
-- Auth: JWT + bcrypt
-- Uploads: Cloudinary-ready multipart upload flow
-
-## Project Structure
-
-```text
-client/   React frontend
-server/   Express API and MongoDB models
-```
+A MERN application for college communities to report lost or found belongings, search campus reports, view potential matches, and submit ownership claims for review.
 
 ## Features
 
-- Roll-number based signup and login
-- Lost and found item reporting
-- Smart item matching
-- Claim request workflow
-- In-app notifications
-- Admin moderation dashboard
-- Seed data for demo/testing
-- Responsive UI with dark mode toggle
+- Student accounts validated against 10-digit `2023` or `2024` roll numbers
+- JWT authentication and bcrypt password hashing
+- Lost and found reports with category, date, location, notes, and optional image
+- Search by title or description with category, status, date, location, and sort filters
+- Match suggestions scored from text overlap, category, date proximity, and location overlap
+- Claim requests with proof details, owner/admin review, and status notifications
+- Dashboard for posted items, received claims, submitted claims, and notifications
+- Admin overview for users, items, claims, verification, moderation, and activity logs
+- Responsive interface and a light/dark theme toggle
 
-## Getting Started
+## Technology
 
-### 1. Install dependencies
+- MongoDB Atlas with Mongoose
+- Express.js and Node.js REST API
+- React 18 with Vite
+- React Router and Axios
+- JWT, bcryptjs, Multer, and optional Cloudinary uploads
+- Render Static Site (frontend) and Render Web Service (backend)
 
-```bash
-npm install
-npm --prefix server install
-npm --prefix client install
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser[React + Vite client] -->|HTTPS JSON / multipart requests| API[Express REST API]
+  API -->|Mongoose models| DB[(MongoDB Atlas)]
+  API -->|Optional image hosting| Cloudinary[Cloudinary]
+  API --> Auth[JWT and bcrypt authentication]
+  API --> Match[Matching service]
+  Match --> DB
 ```
 
-### 2. Configure environment variables
+The client is in `client/`. The server is in `server/`, organized into routes, controllers, models, middleware, and services. The frontend never connects directly to MongoDB; it calls the backend API.
 
-Copy:
+## Local Setup
 
-- `server/.env.example` to `server/.env`
-- `client/.env.example` to `client/.env`
+Requirements: Node.js 20 or later and a MongoDB connection (Atlas or local MongoDB).
 
-### 3. Seed the database
+1. Clone the repository and open its root directory.
+
+   ```bash
+   git clone https://github.com/Girish-web-dev/found-portal.git
+   cd found-portal
+   ```
+
+2. Install each application’s dependencies from the repository root:
+
+   ```bash
+   npm --prefix server install
+   npm --prefix client install
+   ```
+
+3. Create local environment files by copying `server/.env.example` to `server/.env` and `client/.env.example` to `client/.env`.
+
+4. Set `MONGODB_URI` and a private, random `JWT_SECRET` in `server/.env`. Keep `.env` files private; they are ignored by Git.
+
+5. Set `VITE_API_URL=http://localhost:5000/api` in `client/.env`.
+
+6. Start the API and frontend in separate terminals from the repository root:
+
+   ```bash
+   npm run dev:server
+   npm run dev:client
+   ```
+
+7. Open `http://localhost:5173`. The API health endpoint is `http://localhost:5000/api/health`.
+
+### Demo seed data
+
+Run `npm run seed` only against a disposable development database. The seed script clears the existing users, items, claims, notifications, and activity logs in its target database before inserting 10 users, 20 reports, and 5 claims. Demo credentials are listed in `server/src/data/seed.js`; change them or avoid seeding any shared or production database.
+
+## Tests and Checks
+
+Run the backend unit tests and production frontend build from the repository root:
 
 ```bash
-npm run seed
+npm test
+npm run build:client
 ```
 
-### 4. Run the app
+The unit tests cover roll-number/date validation, safe literal search escaping, and match scoring. For a full manual workflow check, create two student accounts, report a lost item and a similar found item, inspect match suggestions, submit a claim from the second account, and approve or reject it as the finder. Also verify that a student cannot open `/admin` or review another user's claim.
 
-In two terminals:
+The automated tests do not connect to a live MongoDB database. Database-backed signup, report, claim, notification, and admin workflows should be smoke-tested against a development Atlas database before a release.
 
-```bash
-npm run dev:server
-npm run dev:client
-```
+## Deployment on Render
 
-## Demo Accounts
+Deploy two Render services from this repository:
 
-After seeding:
+### Backend Web Service
 
-- Admin: `2023000001` / `admin123`
-- Student: `2023001233` / `student123`
+- Root directory: `server`
+- Build command: `npm install`
+- Start command: `npm start`
+- Set `MONGODB_URI`, `JWT_SECRET`, `JWT_EXPIRES_IN=7d`, and `CLIENT_URL` in the Render environment settings.
+- Set Cloudinary credentials if using Cloudinary for image hosting.
 
-## Deployment
+The backend health check should respond at `https://YOUR-BACKEND.onrender.com/api/health`.
 
-- Frontend: Vercel or Netlify
-- Backend: Render or Railway
-- Database: MongoDB Atlas
+### Frontend Static Site
 
-Set the backend URL in `client/.env` and provide the MongoDB/JWT/Cloudinary settings in `server/.env`.
+- Root directory: `client`
+- Build command: `npm install && npm run build`
+- Publish directory: `dist` (Render may display the `client/` prefix because the root directory is `client`)
+- Add `VITE_API_URL=https://YOUR-BACKEND.onrender.com/api` as a build environment variable.
+- Add a rewrite rule `/*` to `/index.html` with action `Rewrite` for React Router routes.
 
-### Recommended Setup
+After the frontend has a URL, set the backend `CLIENT_URL` to that exact frontend origin and redeploy the backend. Configure Atlas Network Access to allow the backend to reach the cluster. Never commit connection strings or secrets.
 
-- Deploy `client/` to Vercel
-- Deploy `server/` to Render
-- Use MongoDB Atlas for the production database
+## Screenshots and Demo
 
-### Frontend on Vercel
+No screenshots or recorded demo are currently included in this repository. To create the requested evidence, capture the home/search page, a report form, an item page with possible matches, a dashboard claim review, and the admin overview. Add the image files under `docs/screenshots/` and link them here, or add a short screen recording link after publishing the app.
 
-Import the repository and set:
+Backend health endpoint: https://campus-lost-found-2a4w.onrender.com/api/health (if this deployment is still active). Add the current frontend URL here after confirming its public deployment.
 
-- Root Directory: `client`
-- Build Command: `npm run build`
-- Output Directory: `dist`
-- Environment Variable: `VITE_API_URL=https://your-render-service.onrender.com/api`
+## Code0 AI Development Experience
 
-The repo includes `client/vercel.json` so React Router routes are rewritten to `index.html`.
+The assignment requires using the Code0 VS Code extension (`frigga.code0`). Code0 was not installed in the VS Code extension list during this repository audit, so this README does not claim that Code0 was used. Complete real Code0 sessions and replace the activity records below with the prompts, changes, independent checks, and outcomes from those sessions before submitting the project.
 
-### Backend on Render
+Suggested Code0 activities to perform and document:
 
-Import the repository and either:
+1. Ask Code0 to explain the Express route/controller/model structure; independently trace one item endpoint and confirm the explanation against the source.
+2. Ask Code0 to review roll-number signup/login validation; independently test valid and invalid roll numbers and verify password hashing in the auth controller.
+3. Ask Code0 to review item search filters and matching scoring; independently run `npm test` and inspect the match-score cases.
+4. Ask Code0 to identify claim workflow edge cases; independently verify that approval updates the item and closes competing pending requests.
 
-- use the included `render.yaml`, or
-- create a Web Service manually with:
-  - Root Directory: `server`
-  - Build Command: `npm install`
-  - Start Command: `npm start`
+For each activity, record the actual Code0 prompt and response summary, the files changed (if any), how the result was independently verified, and the final outcome. Do not present these suggested activities as completed until you have performed them in Code0.
 
-Set these environment variables on Render:
+## Known Limitations
 
-- `CLIENT_URL=https://your-vercel-domain.vercel.app`
-- `MONGODB_URI=your_atlas_connection_string`
-- `JWT_SECRET=your_long_random_secret`
-- `JWT_EXPIRES_IN=7d`
-- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` if using Cloudinary
+- Roll-number prefixes are currently hard-coded to batches `2023` and `2024`.
+- Notifications are stored and displayed in-app; they are not pushed in real time and no email sender is configured.
+- Cloudinary is optional. Without credentials, uploaded images are stored as base64 data URLs in MongoDB, which is suitable only for demos and small volumes.
+- The matching algorithm is a deterministic heuristic, not an NLP model; suggestions require human verification.
+- There is no automated end-to-end test against a running MongoDB instance in this repository.
 
-### MongoDB Atlas
+## Repository and Submission Links
 
-- Add your Render outbound IP or allow broader access temporarily during setup
-- Keep using the `mongodb+srv://` connection string
-- Create or confirm the database user used by the backend
+- GitHub repository: https://github.com/Girish-web-dev/found-portal
+- Frontend demo: add the current Render Static Site URL after confirming it.
+- Backend health check: https://campus-lost-found-2a4w.onrender.com/api/health

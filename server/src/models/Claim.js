@@ -43,4 +43,12 @@ const claimSchema = new mongoose.Schema(
   },
 );
 
+claimSchema.index(
+  { item: 1, claimant: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: "pending" },
+  },
+);
+
 export default mongoose.model("Claim", claimSchema);

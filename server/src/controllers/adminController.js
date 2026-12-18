@@ -44,6 +44,7 @@ export const deleteAdminItem = asyncHandler(async (req, res) => {
   const item = await Item.findById(req.params.id);
   assert(item, "Item not found", 404);
 
+  await Claim.deleteMany({ item: item._id });
   await Item.findByIdAndDelete(req.params.id);
 
   await logActivity({
